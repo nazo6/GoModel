@@ -224,6 +224,14 @@ export function budgetInputUserPath(value) {
   return "/" + body;
 }
 
+// budgetInputSubject keeps the editor input in the shape its scope expects: a
+// user path is controlled with a leading slash, while labels and provider
+// names are taken verbatim.
+export function budgetInputSubject(scope, value) {
+  const text = String(value ?? "");
+  return String(scope || "") === "user_path" ? budgetInputUserPath(text) : text;
+}
+
 export function normalizeBudgetListPayload(payload) {
   if (Array.isArray(payload)) {
     return payload;

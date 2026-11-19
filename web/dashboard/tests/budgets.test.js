@@ -13,6 +13,7 @@ import {
   budgetCostBasis,
   budgetCostBasisOptions,
   budgetDeleteBody,
+  budgetInputSubject,
   budgetInputUserPath,
   budgetKey,
   budgetOverrideDialogMessage,
@@ -222,6 +223,15 @@ test("budgetInputUserPath keeps the form input controlled with a leading slash",
   assert.equal(budgetInputUserPath("team/alpha"), "/team/alpha");
   assert.equal(budgetInputUserPath("/platform/service"), "/platform/service");
   assert.equal(budgetInputUserPath(""), "/");
+});
+
+test("budgetInputSubject keeps provider names verbatim", () => {
+  assert.equal(budgetInputSubject("provider", "openai"), "openai");
+  assert.equal(budgetInputSubject("provider", "OpenAI"), "OpenAI");
+  assert.equal(budgetInputSubject("provider", ""), "");
+  assert.equal(budgetInputSubject("label", "iOS"), "iOS");
+  assert.equal(budgetInputSubject("user_path", "team/alpha"), "/team/alpha");
+  assert.equal(budgetInputSubject("user_path", ""), "/");
 });
 
 test("budgetAmountLabel uses the data placeholder for invalid amounts", () => {
