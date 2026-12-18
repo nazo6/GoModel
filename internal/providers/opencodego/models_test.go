@@ -121,16 +121,27 @@ func TestListModels_ParsesModelMetadata(t *testing.T) {
 	assert.Nil(t, plain.Metadata, "an entry with no descriptive metadata keeps the generic shape")
 }
 
-// The static catalog carries a chat entry for jev-1.14 from OpenCode Zen.
-// OpenCode Go's discovery says the same ID is a decision model, so catalog
-// enrichment must not reintroduce a chat mode that blocks /v1/systemone and
-// /v1/decisions at the gateway entry.
-func TestRegistryEnrichment_KeepsDecisionModelFreeOfCatalogChatMode(t *testing.T) {
+// The static catalog carries chat entries for jev-1.14, gemini-decision-1,
+// and gpt-6-luna-decision from OpenCode Zen. OpenCode Go's discovery says
+// those IDs (and gemini-decision-2) are decision models, so catalog enrichment
+// must not reintroduce a chat mode that blocks /v1/systemone and /v1/decisions
+// at the gateway entry.
+func TestRegistryEnrichment_KeepsDecisionModelsFreeOfCatalogChatMode(t *testing.T) {
 	server, _ := providertest.JSONServer(t, http.StatusOK, `{"object":"list","data":[
 		{"id":"jev-1.14","object":"model","type":"decision",
 		 "modalities":{"input":["text","image/png","image/jpeg"],"output":["decision"]},
 		 "capabilities":{"structured_output":true},
-		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1"}}}
+		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1"}}},
+		{"id":"gemini-decision-1","object":"model","type":"decision",
+		 "modalities":{"input":["text","image/png","audio/wav","video/mp4","application/pdf"],"output":["decision"]},
+		 "capabilities":{"tools":{"supported":false},"reasoning":{"supported":false}},
+		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1","compatibility":{"media_input":"state"}}}},
+		{"id":"gemini-decision-2","object":"model","type":"decision",
+		 "modalities":{"input":["text","image/png"],"output":["decision"]},
+		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1","compatibility":{"media_input":"state"}}}},
+		{"id":"gpt-6-luna-decision","object":"model","type":"decision",
+		 "modalities":{"input":["text","image/png","image/jpeg"],"output":["decision"]},
+		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1","compatibility":{"media_input":"state"}}}}
 	]}`)
 	provider := newTestProvider(server.URL, server.Client())
 
@@ -144,6 +155,16 @@ func TestRegistryEnrichment_KeepsDecisionModelFreeOfCatalogChatMode(t *testing.T
 				"display_name": "Jev 1.14",
 				"modes": ["chat"],
 				"pricing": {"currency": "USD", "input_per_mtok": 0.042, "output_per_mtok": 0}
+			},
+			"gemini-decision-1": {
+				"display_name": "Gemini Decision 1",
+				"modes": ["chat"],
+				"pricing": {"currency": "USD", "input_per_mtok": 0.1}
+			},
+			"gpt-6-luna-decision": {
+				"display_name": "GPT 6 Luna Decision",
+				"modes": ["chat"],
+				"pricing": {"currency": "USD", "input_per_mtok": 0.1}
 			}
 		}
 	}`)
@@ -152,12 +173,16 @@ func TestRegistryEnrichment_KeepsDecisionModelFreeOfCatalogChatMode(t *testing.T
 	registry.SetModelList(list, raw)
 	require.NoError(t, registry.Initialize(t.Context()))
 
-	model, ok := registry.LookupModel("opencode_go/jev-1.14")
-	require.True(t, ok)
-	require.NotNil(t, model.Metadata)
-	assert.Empty(t, model.Metadata.Modes)
-	assert.Equal(t, []core.ModelCategory{core.CategoryUtility}, model.Metadata.Categories)
-	assert.True(t, model.Metadata.Capabilities["vision"])
+	for _, id := range []string{"jev-1.14", "gemini-decision-1", "gemini-decision-2", "gpt-6-luna-decision"} {
+		t.Run(id, func(t *testing.T) {
+			model, ok := registry.LookupModel("opencode_go/" + id)
+			require.True(t, ok)
+			require.NotNil(t, model.Metadata)
+			assert.Empty(t, model.Metadata.Modes, "decision model must have no generation mode")
+			assert.Equal(t, []core.ModelCategory{core.CategoryUtility}, model.Metadata.Categories)
+			assert.True(t, model.Metadata.Capabilities["vision"])
+		})
+	}
 }
 
 func TestListModels_StampsScalarCacheWritePrice(t *testing.T) {
