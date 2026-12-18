@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/enterpilot/gomodel/internal/core"
+	"github.com/enterpilot/gomodel/internal/modeldata"
+	"github.com/enterpilot/gomodel/internal/providers"
 	"github.com/enterpilot/gomodel/internal/providers/providertest"
 )
 
@@ -117,6 +119,45 @@ func TestListModels_ParsesModelMetadata(t *testing.T) {
 
 	plain := byID["plain-model"]
 	assert.Nil(t, plain.Metadata, "an entry with no descriptive metadata keeps the generic shape")
+}
+
+// The static catalog carries a chat entry for jev-1.14 from OpenCode Zen.
+// OpenCode Go's discovery says the same ID is a decision model, so catalog
+// enrichment must not reintroduce a chat mode that blocks /v1/systemone and
+// /v1/decisions at the gateway entry.
+func TestRegistryEnrichment_KeepsDecisionModelFreeOfCatalogChatMode(t *testing.T) {
+	server, _ := providertest.JSONServer(t, http.StatusOK, `{"object":"list","data":[
+		{"id":"jev-1.14","object":"model","type":"decision",
+		 "modalities":{"input":["text","image/png","image/jpeg"],"output":["decision"]},
+		 "capabilities":{"structured_output":true},
+		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1"}}}
+	]}`)
+	provider := newTestProvider(server.URL, server.Client())
+
+	registry := providers.NewModelRegistry()
+	registry.RegisterProviderWithNameAndType(provider, "opencode_go", "opencode_go")
+	raw := []byte(`{
+		"version": 1,
+		"updated_at": "2026-12-01T00:00:00Z",
+		"models": {
+			"jev-1.14": {
+				"display_name": "Jev 1.14",
+				"modes": ["chat"],
+				"pricing": {"currency": "USD", "input_per_mtok": 0.042, "output_per_mtok": 0}
+			}
+		}
+	}`)
+	list, err := modeldata.Parse(raw)
+	require.NoError(t, err)
+	registry.SetModelList(list, raw)
+	require.NoError(t, registry.Initialize(t.Context()))
+
+	model, ok := registry.LookupModel("opencode_go/jev-1.14")
+	require.True(t, ok)
+	require.NotNil(t, model.Metadata)
+	assert.Empty(t, model.Metadata.Modes)
+	assert.Equal(t, []core.ModelCategory{core.CategoryUtility}, model.Metadata.Categories)
+	assert.True(t, model.Metadata.Capabilities["vision"])
 }
 
 func TestListModels_StampsScalarCacheWritePrice(t *testing.T) {

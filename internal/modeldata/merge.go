@@ -43,6 +43,7 @@ func MergeMetadata(base, override *core.ModelMetadata) *core.ModelMetadata {
 		merged.Categories = append([]core.ModelCategory(nil), override.Categories...)
 	}
 	deriveCategoriesFromModes(merged, override)
+	dropContradictingModes(merged, override)
 	if len(override.Tags) > 0 {
 		merged.Tags = append([]string(nil), override.Tags...)
 	}
@@ -92,6 +93,43 @@ func deriveCategoriesFromModes(merged, override *core.ModelMetadata) {
 	if len(override.Modes) > 0 && len(override.Categories) == 0 {
 		merged.Categories = core.CategoriesForModes(merged.Modes)
 	}
+}
+
+// dropContradictingModes removes base modes when an override declares
+// Categories without Modes and those categories disagree with the base's.
+// A provider can describe the same model ID differently from the static
+// catalog — notably a decision model with no generation mode that shares its
+// ID with a chat model elsewhere — and the override's category is the
+// provider's authoritative classification. Modes whose derived categories
+// still fit the override stay, so a provider that only adds a category (or
+// repeats the catalog's category without modes) keeps the catalog's modes.
+func dropContradictingModes(merged, override *core.ModelMetadata) {
+	if len(override.Modes) > 0 || len(override.Categories) == 0 || len(merged.Modes) == 0 {
+		return
+	}
+	kept := merged.Modes[:0]
+	for _, mode := range merged.Modes {
+		categories := core.CategoriesForModes([]string{mode})
+		if len(categories) == 0 || categoriesOverlap(categories, override.Categories) {
+			kept = append(kept, mode)
+		}
+	}
+	if len(kept) == 0 {
+		merged.Modes = nil
+		return
+	}
+	merged.Modes = append([]string(nil), kept...)
+}
+
+func categoriesOverlap(a, b []core.ModelCategory) bool {
+	for _, left := range a {
+		for _, right := range b {
+			if left == right {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func clonePricingSources(in map[string]string) map[string]string {

@@ -44,4 +44,27 @@ func TestMergeMetadata_DerivesCategoriesFromOverrideModes(t *testing.T) {
 		require.Len(t, merged.Categories, 1)
 		assert.Equal(t, core.CategoryTextGeneration, merged.Categories[0])
 	})
+
+	t.Run("discovered utility category drops a colliding catalog chat mode", func(t *testing.T) {
+		base := &core.ModelMetadata{
+			Modes:      []string{"chat"},
+			Categories: []core.ModelCategory{core.CategoryTextGeneration},
+		}
+		merged := MergeMetadata(base, &core.ModelMetadata{
+			Categories: []core.ModelCategory{core.CategoryUtility},
+		})
+		assert.Empty(t, merged.Modes, "a decision model has no generation mode even when the catalog names a chat model with the same ID")
+		assert.Equal(t, []core.ModelCategory{core.CategoryUtility}, merged.Categories)
+	})
+
+	t.Run("compatible override category keeps catalog modes", func(t *testing.T) {
+		base := &core.ModelMetadata{
+			Modes:      []string{"chat", "responses"},
+			Categories: []core.ModelCategory{core.CategoryTextGeneration},
+		}
+		merged := MergeMetadata(base, &core.ModelMetadata{
+			Categories: []core.ModelCategory{core.CategoryTextGeneration},
+		})
+		assert.Equal(t, []string{"chat", "responses"}, merged.Modes)
+	})
 }
