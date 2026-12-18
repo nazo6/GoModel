@@ -897,6 +897,9 @@ providers:
   opencode_go:
     type: opencode_go
     api_key: "${OPENCODE_GO_API_KEY}"
+    # Decision models from OpenCode Go's model list (such as jev-1.14) are
+    # catalogued as utility models and answer POST /v1/systemone natively and
+    # POST /v1/decisions through System One translation.
 
   ollama:
     type: ollama

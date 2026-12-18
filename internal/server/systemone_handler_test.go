@@ -40,18 +40,21 @@ func (r systemOneAliasResolver) ResolveModel(requested core.RequestedModelSelect
 }
 
 // newSystemOneProvider configures a local Kev server (type jev, named kev),
-// OpenRouter, and an OpenAI chat model, answering every passthrough with body.
+// OpenRouter, OpenCode Go, and an OpenAI chat model, answering every
+// passthrough with body.
 func newSystemOneProvider(body string) *mockProvider {
 	return &mockProvider{
-		supportedModels: []string{"kev-latest", "typesafe/jev-1.13", "gpt-5-mini"},
+		supportedModels: []string{"kev-latest", "typesafe/jev-1.13", "jev-1.14", "gpt-5-mini"},
 		providerTypes: map[string]string{
 			"kev/kev-latest":               "jev",
 			"openrouter/typesafe/jev-1.13": "openrouter",
+			"opencode_go/jev-1.14":         "opencode_go",
 			"openai/gpt-5-mini":            "openai",
 		},
 		providerNames: map[string]string{
 			"kev/kev-latest":               "kev",
 			"openrouter/typesafe/jev-1.13": "openrouter",
+			"opencode_go/jev-1.14":         "opencode_go",
 			"openai/gpt-5-mini":            "openai",
 		},
 		passthroughResponse: &core.PassthroughResponse{
@@ -92,7 +95,7 @@ func TestSystemOne_UnavailableWithoutSystemOneProvider(t *testing.T) {
 	require.NoError(t, handler.SystemOne(c))
 
 	assert.Equal(t, http.StatusNotFound, rec.Code)
-	assert.Contains(t, rec.Body.String(), "jev, openrouter, or azure provider")
+	assert.Contains(t, rec.Body.String(), "jev, openrouter, azure, or opencode_go provider")
 	assert.Nil(t, provider.lastPassthroughReq)
 }
 
@@ -126,6 +129,27 @@ func TestSystemOne_ForwardsNativelyAndRecordsUsage(t *testing.T) {
 	assert.Equal(t, "jev", entry.Provider)
 	assert.Equal(t, "kev", entry.ProviderName)
 	assert.Equal(t, "kev-1.0", entry.Model, "usage is recorded under the model that answered")
+}
+
+// OpenCode Go serves Jev through System One too; its decision model forwards
+// natively and records usage.
+func TestSystemOne_ForwardsOpenCodeGoJevNatively(t *testing.T) {
+	answer := `{"model":"jev-1.14","answers":{"refund":{"type":"noul","noul":0.98}},"usage":{"input_tokens":275,"output_tokens":20}}`
+	provider := newSystemOneProvider(answer)
+	usageLogger := &collectingUsageLogger{config: usage.Config{Enabled: true}}
+	handler := newHandlerWithAuthorizer(provider, nil, usageLogger, nil, nil, nil, nil, nil, nil)
+
+	c, rec := echotest.Post(t, "/v1/systemone", systemOneBody("opencode_go/jev-1.14"))
+	require.NoError(t, handler.SystemOne(c))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	assert.Equal(t, "opencode_go", provider.lastPassthroughProvider)
+	assert.Equal(t, "systemone", provider.lastPassthroughReq.Endpoint)
+	assert.Equal(t, "opencode_go", provider.lastPassthroughReq.ProviderName)
+	assert.Equal(t, "jev-1.14", forwardedSystemOneBody(t, provider)["model"])
+	require.Len(t, usageLogger.entries, 1)
+	assert.Equal(t, "opencode_go", usageLogger.entries[0].Provider)
+	assert.Equal(t, "jev-1.14", usageLogger.entries[0].Model)
 }
 
 // OpenRouter serves Jev at the same path, so it is a native target too; its
@@ -220,6 +244,7 @@ func TestSystemOne_RejectsChatModelsOnMixedProviders(t *testing.T) {
 	}{
 		{providerType: "openrouter", decisionModel: "typesafe/jev-1.13", chatModel: "openai/gpt-4o-mini"},
 		{providerType: "azure", decisionModel: "ms-decision-1", chatModel: "gpt-4.1-mini"},
+		{providerType: "opencode_go", decisionModel: "jev-1.14", chatModel: "glm-5.3"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.providerType, func(t *testing.T) {
@@ -361,7 +386,7 @@ func TestSystemOne_UnavailableBeforeModelResolution(t *testing.T) {
 	for _, body := range []string{`{"state":"hi","questions":{}}`, systemOneBody("no-such-model")} {
 		rec := postJSON(t, srv, "/v1/systemone", body)
 		assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-		assert.Contains(t, rec.Body.String(), "jev, openrouter, or azure provider")
+		assert.Contains(t, rec.Body.String(), "jev, openrouter, azure, or opencode_go provider")
 	}
 }
 

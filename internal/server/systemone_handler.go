@@ -35,15 +35,17 @@ const (
 	jevProviderType        = "jev"
 	openRouterProviderType = "openrouter"
 	azureProviderType      = "azure"
+	openCodeGoProviderType = "opencode_go"
 )
 
 // systemOneProviderTypes are the provider types that serve the System One API
 // natively: jev (TypeSafe's hosted Jev and self-hosted Kev servers),
 // OpenRouter, which serves Jev and Kev at the same path with the same request
-// and answer shapes, and Azure, whose Foundry resources serve
-// Microsoft-Decision-1 with them too. Configuring any makes /v1/systemone
-// available.
-var systemOneProviderTypes = []string{jevProviderType, openRouterProviderType, azureProviderType}
+// and answer shapes, Azure, whose Foundry resources serve
+// Microsoft-Decision-1 with them too, and OpenCode Go, which serves its
+// decision models (Jev) through System One. Configuring any makes
+// /v1/systemone available.
+var systemOneProviderTypes = []string{jevProviderType, openRouterProviderType, azureProviderType, openCodeGoProviderType}
 
 // SystemOne handles POST /v1/systemone.
 //
@@ -54,7 +56,7 @@ var systemOneProviderTypes = []string{jevProviderType, openRouterProviderType, a
 // provider has no System One API is rejected.
 //
 // @Summary      Evaluate a System One decision request (Jev / Kev)
-// @Description  Available when a jev, openrouter, or azure provider is configured. The request and answer follow TypeSafe's System One API; models on providers without that API are rejected rather than translated.
+// @Description  Available when a jev, openrouter, azure, or opencode_go provider is configured. The request and answer follow TypeSafe's System One API; models on providers without that API are rejected rather than translated.
 // @Tags         systemone
 // @Accept       json,mpfd
 // @Produce      json
@@ -114,7 +116,7 @@ func (h *Handler) SystemOneSeparate(c *echo.Context) error {
 // serveSystemOne resolves, guards, and forwards one System One request.
 func (s *translatedInferenceService) serveSystemOne(c *echo.Context, route systemOneRoute) error {
 	if !systemOneAvailable(s.provider) {
-		return handleError(c, core.NewNotFoundError("POST "+route.path+" is available only when a jev, openrouter, or azure provider is configured"))
+		return handleError(c, core.NewNotFoundError("POST "+route.path+" is available only when a jev, openrouter, azure, or opencode_go provider is configured"))
 	}
 	body, err := requestBodyBytes(c)
 	if err != nil {
@@ -253,10 +255,10 @@ type modelCatalog interface {
 
 // systemOneUnsupportedReason explains why a model cannot answer a request on
 // route, or returns "" when it can. The provider must serve the API, a Kev
-// diagnostic route needs a jev provider, and since OpenRouter and Azure also
-// serve chat models, the model must not be catalogued with a generation mode. A
-// model the catalog does not describe is given the benefit of the doubt: the
-// upstream reports it if it is wrong.
+// diagnostic route needs a jev provider, and since OpenRouter, Azure, and
+// OpenCode Go also serve chat models, the model must not be catalogued with a
+// generation mode. A model the catalog does not describe is given the benefit
+// of the doubt: the upstream reports it if it is wrong.
 func (s *translatedInferenceService) systemOneUnsupportedReason(route systemOneRoute, selector core.ModelSelector, providerType string) string {
 	providerType = strings.TrimSpace(providerType)
 	if !slices.Contains(systemOneProviderTypes, providerType) {
@@ -278,9 +280,10 @@ func (s *translatedInferenceService) systemOneUnsupportedReason(route systemOneR
 
 // systemOneOnlyModel reports whether the resolved model answers only System
 // One requests: served by a System One provider and catalogued as a utility
-// model with no generation mode, as jev models and OpenRouter's decision
-// models are. The catalog is consulted rather than the provider, so the check
-// holds from startup, before any provider has listed its models again.
+// model with no generation mode, as jev models and OpenRouter's and OpenCode
+// Go's decision models are. The catalog is consulted rather than the provider,
+// so the check holds from startup, before any provider has listed its models
+// again.
 func systemOneOnlyModel(provider core.RoutableProvider, resolution *core.RequestModelResolution) bool {
 	if resolution == nil || !slices.Contains(systemOneProviderTypes, strings.TrimSpace(resolution.ProviderType)) {
 		return false
@@ -327,7 +330,7 @@ func systemOneUnsupportedModelError(c *echo.Context, route systemOneRoute, resol
 		target += fmt.Sprintf(" (resolved to %q)", resolved)
 	}
 	return core.NewInvalidRequestError(fmt.Sprintf(
-		"model %s %s; %s forwards requests natively and does not translate them to other APIs, so use a System One model such as a jev model, OpenRouter's typesafe/jev-1.13, or an Azure Microsoft-Decision-1 deployment",
+		"model %s %s; %s forwards requests natively and does not translate them to other APIs, so use a System One model such as a jev model, OpenRouter's typesafe/jev-1.13, OpenCode Go's jev-1.14, or an Azure Microsoft-Decision-1 deployment",
 		target, reason, route.path,
 	), nil).WithParam("model")
 }

@@ -133,7 +133,7 @@ func TestDecisions_UnavailableWithoutDecisionsProvider(t *testing.T) {
 	require.NoError(t, handler.Decisions(c))
 
 	assert.Equal(t, http.StatusNotFound, rec.Code)
-	assert.Contains(t, rec.Body.String(), "openai, jev, openrouter, or azure provider")
+	assert.Contains(t, rec.Body.String(), "openai, jev, openrouter, azure, or opencode_go provider")
 	assert.Empty(t, provider.calls)
 }
 
@@ -611,6 +611,36 @@ func TestDecisions_OpenRouterServesOnlyDecisionModels(t *testing.T) {
 	assert.Equal(t, []string{"openrouter openrouter typesafe/jev-1.13"}, provider.calls)
 
 	c, rec = echotest.Post(t, "/v1/decisions", decisionBody("openrouter/openai/gpt-4o-mini"))
+	require.NoError(t, handler.Decisions(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "is a chat model, not a System One model")
+	assert.Len(t, provider.calls, 1, "the chat model must not be called")
+}
+
+// OpenCode Go also serves chat models and System One decision models from one
+// provider, so only its decision models may answer Decisions.
+func TestDecisions_OpenCodeGoServesOnlyDecisionModels(t *testing.T) {
+	provider := newScriptedDecisionsProvider(map[string]string{
+		"opencode_go/jev-1.14": "opencode_go",
+		"opencode_go/glm-5.3":  "opencode_go",
+		"openai/gpt-6-luna":    "openai",
+	}, "openai", "opencode_go")
+	provider.catalog = map[string]core.Model{
+		"opencode_go/jev-1.14": {ID: "jev-1.14", Metadata: &core.ModelMetadata{
+			Categories: []core.ModelCategory{core.CategoryUtility},
+		}},
+		"opencode_go/glm-5.3": {ID: "glm-5.3", Metadata: &core.ModelMetadata{
+			Modes: []string{"chat"}, Categories: []core.ModelCategory{core.CategoryTextGeneration},
+		}},
+	}
+	handler := NewHandler(provider, nil, nil, nil)
+
+	c, rec := echotest.Post(t, "/v1/decisions", decisionBody("opencode_go/jev-1.14"))
+	require.NoError(t, handler.Decisions(c))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"opencode_go opencode_go jev-1.14"}, provider.calls)
+
+	c, rec = echotest.Post(t, "/v1/decisions", decisionBody("opencode_go/glm-5.3"))
 	require.NoError(t, handler.Decisions(c))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "is a chat model, not a System One model")

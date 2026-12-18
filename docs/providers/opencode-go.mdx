@@ -87,6 +87,40 @@ OPENCODE_GO_RESPONSES_MODELS=grok-4.7,muse-spark-1.2-contributor,muse-spark-1.3-
   once the upstream model list distinguishes endpoints.
 </Note>
 
+## Decision models
+
+OpenCode Go also serves System One decision models such as `jev-1.14`. They
+appear in its model list with no generation mode and are catalogued by GoModel
+as utility models alongside the chat models:
+
+- `POST /v1/systemone` forwards the System One request natively to OpenCode
+  Go's `/systemone` route, keeping virtual models, guardrails, caching, usage,
+  and failover.
+- `POST /v1/decisions` accepts OpenAI's Decisions format for those models and
+  translates both the request and the answer through System One, like the
+  [`jev`](/providers/jev) and `openrouter` providers.
+- Chat and Responses requests for a decision model are rejected with a `400`
+  pointing at the decision endpoints, while chat models continue to use their
+  own upstream surfaces.
+
+Model specifications from OpenCode Go's `/models` listing are preserved in the
+catalog, including display names, context limits, input modality capabilities,
+and per-million-token pricing. With the Go subscription, decision models draw
+from the Go key's monthly allowance at list price.
+
+```bash
+curl -s http://localhost:8080/v1/systemone \
+  -H "Authorization: Bearer $GOMODEL_MASTER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "opencode_go/jev-1.14",
+    "state": "My payments have failed for three days.",
+    "questions": {
+      "is_urgent": {"type": "noul", "instructions": "Does this require urgent attention?"}
+    }
+  }'
+```
+
 ## Session header
 
 OpenCode Zen asks every client to send an `x-opencode-session` header so it

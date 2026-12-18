@@ -27,7 +27,7 @@ var decisionsRoute = nativeJSONRoute{path: "/v1/decisions", endpoint: "decisions
 // and back, so the answer is always OpenAI's shape.
 //
 // @Summary      Answer typed questions about an input (OpenAI Decisions)
-// @Description  Available when an openai, jev, openrouter, or azure provider is configured. OpenAI models answer natively; Azure gpt-6-luna deployments answer natively too; jev models (Jev, Kev), OpenRouter's decision models, and Azure Microsoft-Decision-1 deployments answer through System One, translated both ways. Hosted Jev reads images sent as base64 data URLs; Kev, OpenRouter, and Microsoft-Decision-1 read text only.
+// @Description  Available when an openai, jev, openrouter, azure, or opencode_go provider is configured. OpenAI models answer natively; Azure gpt-6-luna deployments answer natively too; jev models (Jev, Kev), OpenRouter's decision models, OpenCode Go's decision models, and Azure Microsoft-Decision-1 deployments answer through System One, translated both ways. Hosted Jev reads images sent as base64 data URLs; Kev, OpenRouter, and Microsoft-Decision-1 read text only.
 // @Tags         decisions
 // @Accept       json
 // @Produce      json
@@ -48,7 +48,7 @@ func (h *Handler) Decisions(c *echo.Context) error {
 func (s *translatedInferenceService) serveDecisions(c *echo.Context) error {
 	router, ok := s.provider.(core.RoutableDecisions)
 	if !ok || len(router.DecisionsProviderTypes()) == 0 {
-		return handleError(c, core.NewNotFoundError("POST "+decisionsRoute.path+" is available only when an openai, jev, openrouter, or azure provider is configured"))
+		return handleError(c, core.NewNotFoundError("POST "+decisionsRoute.path+" is available only when an openai, jev, openrouter, azure, or opencode_go provider is configured"))
 	}
 	body, err := requestBodyBytes(c)
 	if err != nil {
@@ -237,8 +237,8 @@ func decisionInputImages(input json.RawMessage) decisionImages {
 
 // decisionsUnsupportedReason explains why a model cannot answer a Decisions
 // request, or returns "" when it can. Its provider must serve Decisions, and
-// since OpenRouter also serves chat models, an OpenRouter model must be one of
-// its System One decision models, by the rule /v1/systemone applies. Azure
+// since OpenRouter and OpenCode Go also serve chat models, their models must
+// be System One decision models, by the rule /v1/systemone applies. Azure
 // serves OpenAI's Decisions API natively too, so any Azure model may answer;
 // see decisionsEndpoint.
 func (s *translatedInferenceService) decisionsUnsupportedReason(router core.RoutableDecisions, selector core.ModelSelector, providerType string) string {
@@ -246,7 +246,7 @@ func (s *translatedInferenceService) decisionsUnsupportedReason(router core.Rout
 	if !slices.Contains(router.DecisionsProviderTypes(), providerType) {
 		return fmt.Sprintf("is served by provider type %s, which has no decisions API", providerType)
 	}
-	if providerType == openRouterProviderType {
+	if providerType == openRouterProviderType || providerType == openCodeGoProviderType {
 		return s.systemOneUnsupportedReason(systemOneEvaluate, selector, providerType)
 	}
 	return ""
@@ -308,7 +308,7 @@ func decisionsUnsupportedModelError(requestID string, resolution *core.RequestMo
 		target += fmt.Sprintf(" (resolved to %q)", resolved)
 	}
 	return core.NewInvalidRequestError(fmt.Sprintf(
-		"model %s %s; use a decision model such as openai/gpt-6-luna, a jev model, one of OpenRouter's decision models, or an Azure gpt-6-luna or Microsoft-Decision-1 deployment",
+		"model %s %s; use a decision model such as openai/gpt-6-luna, a jev model, one of OpenRouter's or OpenCode Go's decision models, or an Azure gpt-6-luna or Microsoft-Decision-1 deployment",
 		target, reason,
 	), nil).WithParam("model")
 }

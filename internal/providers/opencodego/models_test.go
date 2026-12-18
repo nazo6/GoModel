@@ -1,0 +1,148 @@
+package opencodego
+
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/enterpilot/gomodel/internal/core"
+	"github.com/enterpilot/gomodel/internal/providers/providertest"
+)
+
+func modelsByID(resp *core.ModelsResponse) map[string]core.Model {
+	byID := make(map[string]core.Model, len(resp.Data))
+	for _, model := range resp.Data {
+		byID[model.ID] = model
+	}
+	return byID
+}
+
+// ListModels must keep OpenCode Go's type, limits, modalities, capabilities,
+// and pricing, and catalogue decision models as utility models with no
+// generation mode so /v1/systemone and /v1/decisions can route them.
+func TestListModels_ParsesModelMetadata(t *testing.T) {
+	server, capture := providertest.JSONServer(t, http.StatusOK, `{"object":"list","data":[
+		{"id":"jev-1.14","object":"model","created":1797577868,"owned_by":"opencode",
+		 "name":"Jev 1.14","description":"System One model for fast, typed probabilistic decisions over text or structured state",
+		 "family":"jev","type":"decision","modalities":{"input":["text","image/png","image/jpeg"],"output":["decision"]},
+		 "capabilities":{"tools":{"supported":false},"reasoning":{"supported":false},"structured_output":true},
+		 "limit":{"context":64000},
+		 "cost":{"text":{"input":{"price":0.042},"output":{"price":0}}},
+		 "api":{"systemone":{"base_url":"https://opencode.ai/inference/go/systemone/v1"}},
+		 "recommended_api":"systemone"},
+		{"id":"glm-5.3","object":"model","created":1797577868,"owned_by":"opencode",
+		 "name":"GLM-5.3","description":"Flagship GLM model","family":"glm","type":"chat",
+		 "modalities":{"input":["text","image/png","application/pdf"],"output":["text"]},
+		 "capabilities":{"tools":{"supported":true},"reasoning":{"supported":true},"structured_output":true},
+		 "limit":{"context":1000000,"output":131072},
+		 "cost":{"text":{"input":{"price":1.4,"cache":{"read":0.26,"write":{"30m":1.75}}},"output":{"price":4.4}},"audio":{"input":{"price":2}}},
+		 "api":{"chat-completions":{"base_url":"https://opencode.ai/inference/go/openai/v1"}}},
+		{"id":"text-embedding-3-small","object":"model","created":1797577868,"owned_by":"opencode",
+		 "name":"text-embedding-3-small","type":"embedding","modalities":{"input":["text"],"output":["embedding"]},
+		 "limit":{"context":8192},
+		 "cost":{"text":{"input":{"price":0.02},"output":{"price":0}}},
+		 "api":{"embeddings":{"base_url":"https://opencode.ai/inference/go/openai/v1"}}},
+		{"id":"plain-model","object":"model"}
+	]}`)
+	provider := newTestProvider(server.URL, server.Client())
+
+	resp, err := provider.ListModels(context.Background())
+	require.NoError(t, err)
+
+	req := capture.Last(t)
+	assert.Equal(t, "/models", req.Path)
+	assert.Equal(t, "Bearer sk-opencode", req.Header.Get("Authorization"))
+
+	require.Len(t, resp.Data, 4)
+	byID := modelsByID(resp)
+
+	jev := byID["jev-1.14"]
+	require.NotNil(t, jev.Metadata)
+	assert.Empty(t, jev.Metadata.Modes)
+	assert.Equal(t, []core.ModelCategory{core.CategoryUtility}, jev.Metadata.Categories)
+	assert.Equal(t, "Jev 1.14", jev.Metadata.DisplayName)
+	assert.Equal(t, "System One model for fast, typed probabilistic decisions over text or structured state", jev.Metadata.Description)
+	assert.Equal(t, "jev", jev.Metadata.Family)
+	require.NotNil(t, jev.Metadata.ContextWindow)
+	assert.Equal(t, 64000, *jev.Metadata.ContextWindow)
+	assert.Nil(t, jev.Metadata.MaxOutputTokens)
+	assert.Equal(t, map[string]bool{
+		"structured_output": true,
+		"vision":            true,
+	}, jev.Metadata.Capabilities)
+	require.NotNil(t, jev.Metadata.Pricing)
+	assert.Equal(t, "USD", jev.Metadata.Pricing.Currency)
+	require.NotNil(t, jev.Metadata.Pricing.InputPerMtok)
+	assert.InDelta(t, 0.042, *jev.Metadata.Pricing.InputPerMtok, 1e-12)
+	require.NotNil(t, jev.Metadata.Pricing.OutputPerMtok)
+	assert.InDelta(t, 0, *jev.Metadata.Pricing.OutputPerMtok, 1e-12)
+	assert.Nil(t, jev.Metadata.Pricing.CachedInputPerMtok)
+
+	glm := byID["glm-5.3"]
+	require.NotNil(t, glm.Metadata)
+	assert.Equal(t, []string{"chat"}, glm.Metadata.Modes)
+	assert.Equal(t, []core.ModelCategory{core.CategoryTextGeneration}, glm.Metadata.Categories)
+	require.NotNil(t, glm.Metadata.ContextWindow)
+	assert.Equal(t, 1000000, *glm.Metadata.ContextWindow)
+	require.NotNil(t, glm.Metadata.MaxOutputTokens)
+	assert.Equal(t, 131072, *glm.Metadata.MaxOutputTokens)
+	assert.Equal(t, map[string]bool{
+		"function_calling":  true,
+		"reasoning":         true,
+		"structured_output": true,
+		"vision":            true,
+		"pdf_input":         true,
+	}, glm.Metadata.Capabilities)
+	require.NotNil(t, glm.Metadata.Pricing)
+	require.NotNil(t, glm.Metadata.Pricing.InputPerMtok)
+	assert.InDelta(t, 1.4, *glm.Metadata.Pricing.InputPerMtok, 1e-12)
+	require.NotNil(t, glm.Metadata.Pricing.OutputPerMtok)
+	assert.InDelta(t, 4.4, *glm.Metadata.Pricing.OutputPerMtok, 1e-12)
+	require.NotNil(t, glm.Metadata.Pricing.CachedInputPerMtok)
+	assert.InDelta(t, 0.26, *glm.Metadata.Pricing.CachedInputPerMtok, 1e-12)
+	assert.Nil(t, glm.Metadata.Pricing.CacheWritePerMtok, "a per-TTL cache write object has no single scalar rate")
+	require.NotNil(t, glm.Metadata.Pricing.AudioInputPerMtok)
+	assert.InDelta(t, 2, *glm.Metadata.Pricing.AudioInputPerMtok, 1e-12)
+
+	embedding := byID["text-embedding-3-small"]
+	require.NotNil(t, embedding.Metadata)
+	assert.Equal(t, []string{"embedding"}, embedding.Metadata.Modes)
+	assert.Equal(t, []core.ModelCategory{core.CategoryEmbedding}, embedding.Metadata.Categories)
+	require.NotNil(t, embedding.Metadata.Pricing)
+	require.NotNil(t, embedding.Metadata.Pricing.InputPerMtok)
+	assert.InDelta(t, 0.02, *embedding.Metadata.Pricing.InputPerMtok, 1e-12)
+
+	plain := byID["plain-model"]
+	assert.Nil(t, plain.Metadata, "an entry with no descriptive metadata keeps the generic shape")
+}
+
+func TestListModels_StampsScalarCacheWritePrice(t *testing.T) {
+	server, _ := providertest.JSONServer(t, http.StatusOK, `{"data":[{"id":"kimi-k3","type":"chat",
+		"cost":{"text":{"input":{"price":3,"cache":{"read":0.3,"write":3}},"output":{"price":15}}}}]}`)
+	provider := newTestProvider(server.URL, server.Client())
+
+	resp, err := provider.ListModels(context.Background())
+	require.NoError(t, err)
+	require.Len(t, resp.Data, 1)
+	meta := resp.Data[0].Metadata
+	require.NotNil(t, meta)
+	require.NotNil(t, meta.Pricing)
+	require.NotNil(t, meta.Pricing.CachedInputPerMtok)
+	assert.InDelta(t, 0.3, *meta.Pricing.CachedInputPerMtok, 1e-12)
+	require.NotNil(t, meta.Pricing.CacheWritePerMtok)
+	assert.InDelta(t, 3, *meta.Pricing.CacheWritePerMtok, 1e-12)
+}
+
+func TestListModels_UpstreamErrorPropagates(t *testing.T) {
+	server, _ := providertest.JSONServer(t, http.StatusUnauthorized, `{"error":{"message":"invalid api key"}}`)
+	provider := newTestProvider(server.URL, server.Client())
+
+	_, err := provider.ListModels(context.Background())
+	require.Error(t, err)
+	var gatewayErr *core.GatewayError
+	require.ErrorAs(t, err, &gatewayErr)
+	assert.Equal(t, http.StatusUnauthorized, gatewayErr.HTTPStatusCode())
+}

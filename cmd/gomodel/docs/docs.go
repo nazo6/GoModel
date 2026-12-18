@@ -7398,7 +7398,7 @@ const docTemplate = `{
         },
         "/v1/decisions": {
             "post": {
-                "description": "Available when an openai, jev, openrouter, or azure provider is configured. OpenAI models answer natively; Azure gpt-6-luna deployments answer natively too; jev models (Jev, Kev), OpenRouter's decision models, and Azure Microsoft-Decision-1 deployments answer through System One, translated both ways. Hosted Jev reads images sent as base64 data URLs; Kev, OpenRouter, and Microsoft-Decision-1 read text only.",
+                "description": "Available when an openai, jev, openrouter, azure, or opencode_go provider is configured. OpenAI models answer natively; Azure gpt-6-luna deployments answer natively too; jev models (Jev, Kev), OpenRouter's decision models, OpenCode Go's decision models, and Azure Microsoft-Decision-1 deployments answer through System One, translated both ways. Hosted Jev reads images sent as base64 data URLs; Kev, OpenRouter, and Microsoft-Decision-1 read text only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9663,7 +9663,7 @@ const docTemplate = `{
         },
         "/v1/systemone": {
             "post": {
-                "description": "Available when a jev, openrouter, or azure provider is configured. The request and answer follow TypeSafe's System One API; models on providers without that API are rejected rather than translated.",
+                "description": "Available when a jev, openrouter, azure, or opencode_go provider is configured. The request and answer follow TypeSafe's System One API; models on providers without that API are rejected rather than translated.",
                 "consumes": [
                     "application/json",
                     "multipart/form-data"
@@ -13905,6 +13905,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "namespace": {
                     "type": "string"
                 },
                 "role": {

@@ -261,10 +261,13 @@ support, not every individual model capability exposed by an upstream provider.
   Anthropic-native endpoint, and `/responses`-only models (default `grok-4.7`,
   `muse-spark-1.2-contributor`, `muse-spark-1.3-contributor`, override with
   `OPENCODE_GO_RESPONSES_MODELS`) are forwarded natively on `/v1/responses`.
-  Chat requests without a reasoning parameter get `reasoning_effort: "low"`
-  injected, because some models always think and reject requests that omit it
-  (override with `OPENCODE_GO_DEFAULT_REASONING_EFFORT`). Set
-  `OPENCODE_GO_API_KEY`; the base URL defaults to `https://opencode.ai/zen/go/v1`.
+  OpenCode Go's decision models such as `jev-1.14` are listed as utility models
+  and answer `/v1/systemone` natively and `/v1/decisions` through System One
+  translation. Chat requests without a reasoning parameter get
+  `reasoning_effort: "low"` injected, because some models always think and
+  reject requests that omit it (override with
+  `OPENCODE_GO_DEFAULT_REASONING_EFFORT`). Set `OPENCODE_GO_API_KEY`; the base
+  URL defaults to `https://opencode.ai/zen/go/v1`.
 - **ChatGPT subscription** — billed against the ChatGPT plan's quota rather
   than API credit. The upstream serves `/v1/responses` only; chat completions
   are translated to Responses calls. The upstream accepts a strict
@@ -345,9 +348,10 @@ support, not every individual model capability exposed by an upstream provider.
   guardrails, request logging, and usage) and through passthrough at `/p/jev/...`, and
   answers OpenAI's [Decisions API](/advanced/decisions-api) at
   `POST /v1/decisions` with it by translating both ways. `/v1/decisions` is
-  available once an `openai`, `jev`, or `openrouter` provider is configured, and
-  `/v1/systemone` once a `jev` or `openrouter` provider is; OpenRouter serves
-  Jev natively, and its decision models are listed as utility models.
+  available once an `openai`, `jev`, `openrouter`, `azure`, or `opencode_go`
+  provider is configured, and `/v1/systemone` once a `jev`, `openrouter`,
+  `azure`, or `opencode_go` provider is; OpenRouter and OpenCode Go serve Jev
+  natively, and their decision models are listed as utility models.
   `JEV_API_KEY` configures the hosted API; for a self-hosted Kev server, which
   speaks the same API without authentication, set `JEV_BASE_URL` and leave the
   key unset. See [Jev](/providers/jev).
@@ -421,9 +425,11 @@ These are the providers most users hit friction on:
   through suffixed env vars and provider-qualified model IDs.
 - **Xiaomi MiMo** — thinking mode on by default, a `[1m]` context suffix, and
   TTS/ASR that run through chat completions rather than native audio endpoints.
-- **OpenCode Go** — OpenCode Zen splits models across OpenAI-style
+- **OpenCode Go** — OpenCode Zen splits chat models across OpenAI-style
   `/chat/completions` and Anthropic-native `/messages`; GoModel routes per model
-  (the `/messages`-only set is maintained manually, default `qwen3.7-max`).
+  (the `/messages`-only set is maintained manually, default `qwen3.7-max`) and
+  serves its System One decision models through `/v1/systemone` and
+  `/v1/decisions`.
 - **ChatGPT subscription** — a Responses-only upstream with a strict parameter
   allowlist, used to put GoModel between Codex and a ChatGPT plan.
 - **GitHub Copilot** — getting a token, Business and Enterprise endpoints,
